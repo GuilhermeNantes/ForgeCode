@@ -90,6 +90,53 @@ make vet      # Executa go vet
 make ci       # Executa fmt, vet, test e build (como no CI)
 ```
 
+## Integração Contínua (CI)
+
+O ForgeCode utiliza GitHub Actions para automatizar a validação do projeto em cada
+alteração.
+
+### O que é o CI do ForgeCode
+
+O CI é um pipeline que executa automaticamente verificações de qualidade e
+funcionamento sempre que código é enviado ao repositório. Ele garante que as
+mudanças não quebrem a compilação, não introduzam problemas de formatação e que
+todos os testes continuem passando.
+
+### Quando é executado
+
+O pipeline é disparado em duas situações:
+
+1. **Push em qualquer branch** — toda vez que um commit é enviado para qualquer
+   branch do repositório.
+2. **Pull Request direcionado à branch `main`** — toda vez que um PR é aberto,
+   atualizado ou sincronizado com a branch principal.
+
+### Quais verificações realiza
+
+O pipeline executa, nesta ordem:
+
+1. **Checkout do código** — baixa a versão do repositório a ser validada.
+2. **Configuração do Go** — usa a versão declarada no arquivo `go.mod` com cache
+   de dependências para acelerar execuções futuras.
+3. **Download de dependências** — `go mod download`.
+4. **Verificação de formatação** — `gofmt -l .` garante que todos os arquivos
+   estejam formatados conforme o padrão Go.
+5. **Análise estática** — `go vet ./...` detecta problemas comuns no código.
+6. **Testes unitários** — `go test -v ./...` executa todos os testes do projeto
+   com saída detalhada.
+7. **Compilação** — `go build ./...` garante que o projeto compila sem erros.
+
+Se qualquer etapa falhar, o pipeline é interrompido e o commit/PR é marcado como
+falho.
+
+### Como visualizar os resultados no GitHub
+
+1. Acesse o repositório do ForgeCode no GitHub.
+2. Clique na aba **Actions**.
+3. Selecione o workflow **CI** na lista à esquerda.
+4. Clique em uma execução para ver o detalhe de cada etapa (sucesso ou falha,
+   logs de saída, tempo de execução).
+
 ## Documentação de aprendizado
 
 Veja `docs/LEARNING.md` para uma explicação da estrutura do projeto e dos principais

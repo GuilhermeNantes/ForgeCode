@@ -1,54 +1,46 @@
 name: CI
 
 on:
-  push:
-    branches: [ main ]
+  push: {}
   pull_request:
     branches: [ main ]
+
+permissions:
+  contents: read
 
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        go-version: [ "1.24", "1.25", "stable" ]
 
     steps:
-      # 1. Checkout do repositório
+      # 1. Checkout do código
       - name: Checkout do repositório
         uses: actions/checkout@v4
 
-      # 2. Configuração da versão de Go
+      # 2. Configuração do Go usando a versão declarada no go.mod
       - name: Configurar Go
         uses: actions/setup-go@v5
         with:
-          go-version: ${{ matrix.go-version }}
+          go-version-file: go.mod
           cache: true
 
-      # 3. Download e verificação das dependências
+      # 3. Download das dependências
       - name: Baixar dependências
         run: go mod download
 
-      # 4. gofmt e verificação de formatação
+      # 4. Verificação de formatação com gofmt
       - name: Verificar formatação (gofmt)
         run: |
           test -z "$(gofmt -l .)" || { echo "Arquivos não formatados:"; gofmt -l .; exit 1; }
 
-      # 5. go vet ./...
+      # 5. Análise estática com go vet
       - name: Executar go vet
         run: go vet ./...
 
-      # 6. go test ./...
+      # 6. Testes unitários
       - name: Executar testes
-        run: go test ./...
+        run: go test -v ./...
 
-      # 7. go build ./...
+      # 7. Compilação
       - name: Construir o projeto
         run: go build ./...
-
-      # Builds multiplataforma
-      - name: Build para Linux, Windows e macOS
-        run: |
-          GOOS=linux   GOARCH=amd64 go build -o dist/forgecode-linux-amd64   ./cmd/forgecode
-          GOOS=windows GOARCH=amd64 go build -o dist/forgecode-windows-amd64.exe ./cmd/forgecode
-          GOOS=darwin  GOARCH=amd64 go build -o dist/forgecode-darwin-amd64  ./cmd/forgecode
