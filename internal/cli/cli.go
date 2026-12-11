@@ -16,6 +16,7 @@ import (
 	"forgecode/internal/core"
 	"forgecode/internal/doctor"
 	"forgecode/internal/plugins"
+	"forgecode/internal/tui"
 )
 
 // rootCmd é o comando raiz da CLI.
@@ -41,6 +42,7 @@ func init() {
 	rootCmd.AddCommand(initCmd)
 	rootCmd.AddCommand(doctorCmd)
 	rootCmd.AddCommand(pluginCmd)
+	rootCmd.AddCommand(tuiCmd)
 }
 
 // versionCmd implementa: forgecode version
@@ -67,6 +69,7 @@ var helpCmd = &cobra.Command{
 		fmt.Println("  init           Cria a estrutura inicial de um projeto")
 		fmt.Println("  doctor         Verifica ferramentas instaladas no sistema")
 		fmt.Println("  plugin list    Lista plugins locais")
+		fmt.Println("  tui            Inicia o Developer Dashboard")
 	},
 }
 
@@ -115,6 +118,19 @@ não instala nem modifica nada automaticamente.`,
 		fmt.Println(doctor.Summary(tools))
 		fmt.Println("==============================================")
 		fmt.Println("Nenhuma ferramenta foi instalada ou modificada.")
+	},
+}
+
+// tuiCmd implementa: forgecode tui
+var tuiCmd = &cobra.Command{
+	Use:   "tui",
+	Short: "Inicia a interface de terminal (Developer Dashboard)",
+	Long:  "Inicia o Developer Dashboard do ForgeCode, uma interface interativa de terminal.",
+	Run: func(cmd *cobra.Command, args []string) {
+		if err := tui.Run(); err != nil {
+			fmt.Println("Erro ao iniciar a TUI:", err)
+			os.Exit(1)
+		}
 	},
 }
 

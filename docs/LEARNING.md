@@ -169,7 +169,88 @@ GOOS=darwin  GOARCH=amd64 go build -o dist/forgecode-darwin-amd64  ./cmd/forgeco
 | `tui` | Modelo base Bubble Tea para interface de terminal |
 | `cli` | Comandos Cobra (version, help, init, doctor, plugin) |
 
-## 13. Convenções adotadas
+## 13. TUI — Interface de Terminal com Bubble Tea
+
+A TUI do ForgeCode (versão 0.2) é um Developer Dashboard construído com
+[Bubble Tea](https://github.com/charmbracelet/bubbletea), parte do ecossistema
+Charm. Ela utiliza também [Bubbles](https://github.com/charmbracelet/bubbles)
+(componentes prontos como `textinput`) e [Lipgloss](https://github.com/charmbracelet/lipgloss)
+(estilos e layout).
+
+### O padrão Model-Update-View
+
+Bubble Tea segue a arquitetura Elm (Model-Update-View):
+
+- **Model**: struct que armazena todo o estado da interface (tela ativa, seleção,
+  consulta de pesquisa, status das ferramentas, plugins, dimensões do terminal).
+- **Update**: função que recebe mensagens (`tea.Msg`) e retorna um novo modelo e
+  comandos opcionais (`tea.Cmd`). É pura: não modifica o modelo original.
+- **View**: função que renderiza o modelo como string para exibição no terminal.
+
+Exemplo do fluxo:
+
+```go
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+    switch msg := msg.(type) {
+    case tea.KeyMsg:
+        return m.handleKeyMsg(msg)
+    case tea.WindowSizeMsg:
+        m.Width = msg.Width
+        m.Height = msg.Height
+        return m, nil
+    }
+    return m, nil
+}
+```
+
+### Como funciona o estado da interface
+
+O `Model` (em `internal/tui/model.go`) concentra o estado:
+
+- `Screen`: tela ativa (Dashboard, Search, Doctor, Plugins, About).
+- `Selected`: índice do item selecionado na lista.
+- `SearchInput` / `SearchQuery`: estado do campo de pesquisa.
+- `DoctorTools`: status das ferramentas (git, go, python, docker).
+- `Plugins`: plugins instalados.
+- `StatusMessage` / `StatusType`: mensagem temporária de feedback.
+
+O estado é pré-carregado uma vez no `NewModel()` integrando com `internal/core`,
+`internal/doctor` e `internal/plugins`, evitando verificações pesadas durante a
+renderização.
+
+### Como funciona a pesquisa
+
+A pesquisa é acionada com a tecla `/` em qualquer tela do dashboard. Ela:
+
+1. Foca o componente `textinput` (do pacote `bubbles/textinput`).
+2. Filtra os itens do dashboard em tempo real à medida que o usuário digita.
+3. Permite navegação com setas entre os resultados.
+4. `Enter` seleciona um resultado; `Esc` volta ao dashboard sem selecionar.
+5. A filtragem ignora maiúsculas/minúsculas e busca em título, descrição e categoria.
+
+### Como os componentes são organizados
+
+O pacote `internal/tui` está dividido por responsabilidade:
+
+| Arquivo | Responsabilidade |
+|---------|------------------|
+| `tui.go` | Ponto de entrada e `Run()` do programa Bubble Tea |
+| `model.go` | Estrutura `Model`, construtor `NewModel()`, getters, navegação |
+| `update.go` | Lógica de `Update()` e handlers de teclado por tela |
+| `view.go` | Renderização de cada tela (dashboard, pesquisa, doctor, plugins, about) |
+| `styles/styles.go` | Paleta de cores, estilos `lipgloss`, header, footer, cards |
+
+### Telas do dashboard
+
+- **WORKSPACE**: Project Generator (implementado), Project Manager (planejado)
+- **DEVELOPMENT**: Environment Doctor (implementado), Developer Tools (planejado), Automation Center (planejado)
+- **ECOSYSTEM**: Plugin Manager (implementado), Community Plugins (planejado)
+- **SYSTEM**: Settings (planejado), About ForgeCode (implementado)
+
+Itens marcados como `Available: false` são exibidos como "[planejado]" e não
+executam funcionalidades fictícias.
+
+## 14. Convenções adotadas
 
 - Comentários em documentação começam com o nome do tipo/função:
   `// Version é a versão atual do ForgeCode.`
@@ -177,12 +258,12 @@ GOOS=darwin  GOARCH=amd64 go build -o dist/forgecode-darwin-amd64  ./cmd/forgeco
 - Um comando por arquivo dentro de `internal/cli`
 - Nenhuma funcionalidade fictícia: só o que está implementado e testado
 
-## 14. Próximos passos sugeridos
+## 15. Próximos passos sugeridos
 
 Para continuar aprendendo Go com este projeto:
 
 1. Adicionar um novo subcomando Cobra (ex: `forgecode config`)
 2. Implementar a execução real de tarefas em `internal/automation`
-3. Criar uma tela TUI para o `doctor` usando Bubble Tea
-4. Implementar instalação de plugins via manifesto YAML
-5. Adicionar testes de integração para os comandos CLI
+3. Implementar instalação de plugins via manifesto YAML
+4. Adicionar testes de integração para os comandos CLI
+5. Adicionar mais telas TUI para as funcionalidades planejadas
