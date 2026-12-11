@@ -1,0 +1,20 @@
+# Binários de build (apenas na raiz)
+/forgecode
+/forgecode.exe
+dist/
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Go
+*.exe
+/test/
+/coverage/
+
+# Sistema
+.DS_Store
+Thumbs.db
