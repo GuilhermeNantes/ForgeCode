@@ -9,22 +9,31 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
+	"runtime"
 
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 
+	"forgecode/internal/config"
 	"forgecode/internal/core"
 	"forgecode/internal/doctor"
+	inittui "forgecode/internal/init/tui"
 	"forgecode/internal/plugins"
 	"forgecode/internal/tui"
+
+	"forgecode/internal/tui/styles"
 )
 
 // rootCmd é o comando raiz da CLI.
 var rootCmd = &cobra.Command{
-	Use:   "forgecode",
-	Short: "ForgeCode - Modular Developer Toolkit",
-	Long: `ForgeCode é uma plataforma modular de ferramentas para desenvolvedores,
-combinando Developer Toolkit, Automation Engine e Development Environment Manager.`,
+	Use:     "forgecode",
+	Short:   "ForgeCode - Modular Developer Toolkit",
+	Long:    config.AppName + " é uma plataforma modular de ferramentas para desenvolvedores,\ncombinando Developer Toolkit, Automation Engine e Development Environment Manager.",
+	Version: config.Version,
 }
 
 // Execute inicializa e executa a CLI. Chamado por main.go.
@@ -60,45 +69,142 @@ var versionCmd = &cobra.Command{
 var helpCmd = &cobra.Command{
 	Use:   "help",
 	Short: "Exibe ajuda sobre o ForgeCode",
+	Long:  "Exibe a central de descoberta do ForgeCode com comandos, exemplos e documentação.",
 	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("ForgeCode - Modular Developer Toolkit")
-		fmt.Println()
-		fmt.Println("Comandos disponíveis:")
-		fmt.Println("  version        Exibe versão, SO e arquitetura")
-		fmt.Println("  help           Exibe esta ajuda")
-		fmt.Println("  init           Cria a estrutura inicial de um projeto")
-		fmt.Println("  doctor         Verifica ferramentas instaladas no sistema")
-		fmt.Println("  plugin list    Lista plugins locais")
-		fmt.Println("  tui            Inicia o Developer Dashboard")
+		renderHelp(os.Stdout)
 	},
+}
+
+// renderHelp imprime a ajuda categorizada no writer fornecido.
+func renderHelp(w io.Writer) {
+	fmt.Fprintln(w, styles.RenderLogo(config.AppName, config.Version))
+	fmt.Fprintln(w)
+
+	fmt.Fprintln(w, categoryStyle.Render("DESCRIÇÃO"))
+	fmt.Fprintln(w, mutedStyle.Render("ForgeCode é uma plataforma modular de ferramentas para desenvolvedores,"))
+	fmt.Fprintln(w, mutedStyle.Render("combinando Developer Toolkit, Automation Engine e Development Environment Manager."))
+	fmt.Fprintln(w)
+
+	fmt.Fprintln(w, categoryStyle.Render("COMANDOS DISPONÍVEIS"))
+	fmt.Fprintln(w)
+
+	fmt.Fprintln(w, categoryStyle.Render("GETTING STARTED"))
+	fmt.Fprintln(w, itemStyle.Render("  init          Cria a estrutura inicial de um projeto (assistente interativo)"))
+	fmt.Fprintln(w, itemStyle.Render("  doctor        Verifica ferramentas instaladas no sistema (Git, Go, Python, Docker)"))
+	fmt.Fprintln(w)
+
+	fmt.Fprintln(w, categoryStyle.Render("DESENVOLVIMENTO"))
+	fmt.Fprintln(w, itemStyle.Render("  automation    Engine de automação de tarefas (planejado)"))
+	fmt.Fprintln(w, itemStyle.Render("  plugin        Gerencia plugins locais (subcomando: list)"))
+	fmt.Fprintln(w)
+
+	fmt.Fprintln(w, categoryStyle.Render("INFORMAÇÃO"))
+	fmt.Fprintln(w, itemStyle.Render("  version       Exibe versão, SO e arquitetura"))
+	fmt.Fprintln(w, itemStyle.Render("  help          Exibe esta central de descoberta"))
+	fmt.Fprintln(w, itemStyle.Render("  docs          Abre a documentação oficial no navegador padrão"))
+	fmt.Fprintln(w, itemStyle.Render("  tui           Inicia o Developer Dashboard (interface interativa)"))
+	fmt.Fprintln(w)
+
+	fmt.Fprintln(w, categoryStyle.Render("EXEMPLOS DE UTILIZAÇÃO"))
+	fmt.Fprintln(w, exampleStyle.Render("  forgecode init            # Inicia o assistente de criação de projeto"))
+	fmt.Fprintln(w, exampleStyle.Render("  forgecode doctor          # Verifica ferramentas do sistema"))
+	fmt.Fprintln(w, exampleStyle.Render("  forgecode plugin list     # Lista plugins instalados"))
+	fmt.Fprintln(w, exampleStyle.Render("  forgecode tui             # Abre o Developer Dashboard"))
+	fmt.Fprintln(w, exampleStyle.Render("  forgecode docs            # Abre a Wiki oficial no navegador"))
+	fmt.Fprintln(w)
+
+	fmt.Fprintln(w, categoryStyle.Render("ATALHOS IMPORTANTES"))
+	fmt.Fprintln(w, mutedStyle.Render("  /           Pesquisar no Developer Dashboard"))
+	fmt.Fprintln(w, mutedStyle.Render("  Q / Ctrl+C  Sair da aplicação"))
+	fmt.Fprintln(w, mutedStyle.Render("  Esc         Voltar à tela anterior"))
+	fmt.Fprintln(w)
+
+	fmt.Fprintln(w, categoryStyle.Render("DOCUMENTAÇÃO"))
+	fmt.Fprintln(w, mutedStyle.Render("  Wiki oficial: "+config.DocURL))
+	fmt.Fprintln(w, mutedStyle.Render("  Use 'forgecode docs' para abrir no navegador padrão."))
+	fmt.Fprintln(w)
+}
+
+// Estilos locais para a ajuda (usando o tema centralizado).
+var (
+	categoryStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(styles.PrimaryColor)).
+			Bold(true).
+			MarginLeft(2)
+
+	itemStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(styles.TextColor)).
+			MarginLeft(4)
+
+	exampleStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(styles.AccentColor)).
+			Italic(true).
+			MarginLeft(4)
+
+	mutedStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(styles.SecondaryColor)).
+			MarginLeft(2)
+)
+
+// docsCmd implementa: forgecode docs
+var docsCmd = &cobra.Command{
+	Use:   "docs",
+	Short: "Abre a documentação oficial no navegador",
+	Long:  "Abre a Wiki oficial do ForgeCode no navegador padrão do sistema.",
+	Run: func(cmd *cobra.Command, args []string) {
+		if err := openBrowser(config.DocURL); err != nil {
+			fmt.Println(styles.ErrorStyle.Render("Não foi possível abrir o navegador automaticamente."))
+			fmt.Println(styles.MutedStyle.Render("Acesse manualmente: " + config.DocURL))
+		}
+	},
+}
+
+// openBrowser abre a URL no navegador padrão do sistema.
+// É não-bloqueante: caso falhe, retorna um erro sem travar o terminal.
+func openBrowser(url string) error {
+	var cmd *exec.Cmd
+
+	switch runtime.GOOS {
+	case "linux":
+		cmd = exec.Command("xdg-open", url)
+	case "darwin":
+		cmd = exec.Command("open", url)
+	case "windows":
+		cmd = exec.Command("cmd", "/c", "start", url)
+	default:
+		return fmt.Errorf("sistema operacional não suportado para abertura automática de navegador")
+	}
+
+	return cmd.Start()
 }
 
 // initCmd implementa: forgecode init
 var initCmd = &cobra.Command{
 	Use:   "init",
-	Short: "Cria a estrutura inicial de um projeto",
-	Long: `Cria a estrutura inicial de um projeto ForgeCode no diretório atual.
+	Short: "Cria a estrutura inicial de um projeto (assistente interativo)",
+	Long: `Inicia um assistente interativo para criar a estrutura inicial de um projeto.
 
-Estrutura criada:
-  .forgecode/
-    config.yaml
-`,
+O assistente solicita:
+  1. Nome do projeto
+  2. Linguagem (Python, Go, Node.js ou Projeto Vazio)
+  3. Se deseja inicializar Git
+  4. Se deseja criar README.md
+  5. Se deseja incluir CI (GitHub Actions)
+  6. Confirmação antes de criar
+
+Não sobrescreve arquivos existentes e não instala dependências automaticamente.`,
 	Run: func(cmd *cobra.Command, args []string) {
-		const dirName = ".forgecode"
-		if err := os.MkdirAll(dirName, 0o755); err != nil {
-			fmt.Println("Erro ao criar diretório:", err)
+		model := inittui.NewModel()
+		program := tea.NewProgram(model, tea.WithAltScreen())
+		finalModel, err := program.Run()
+		if err != nil {
+			fmt.Println("Erro ao executar o assistente de init:", err)
 			os.Exit(1)
 		}
-		configPath := dirName + "/config.yaml"
-		configContent := `# ForgeCode - Configuração do Projeto
-name: meu-projeto
-version: "0.1.0"
-`
-		if err := os.WriteFile(configPath, []byte(configContent), 0o644); err != nil {
-			fmt.Println("Erro ao criar arquivo de configuração:", err)
-			os.Exit(1)
+		if finalModel.(inittui.Model).Cancelado {
+			fmt.Println("Operação cancelada pelo usuário.")
+			return
 		}
-		fmt.Println("Estrutura inicial criada com sucesso em", dirName)
 	},
 }
 

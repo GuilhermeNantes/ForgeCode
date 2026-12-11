@@ -166,8 +166,12 @@ GOOS=darwin  GOARCH=amd64 go build -o dist/forgecode-darwin-amd64  ./cmd/forgeco
 | `doctor` | Verifica ferramentas (git, go, python, docker) |
 | `plugins` | Descoberta e listagem de plugins locais (manifesto YAML) |
 | `automation` | Modelos de tarefas e pipelines de automação |
+| `init` | Lógica de criação interativa de projetos (templates, validação) |
+| `init/tui` | Assistente interativo de init com Bubble Tea |
 | `tui` | Modelo base Bubble Tea para interface de terminal |
-| `cli` | Comandos Cobra (version, help, init, doctor, plugin) |
+| `tui/styles` | Sistema visual centralizado (cores, bordas, tipografia, layout) |
+| `config` | Configurações globais (URL da documentação, versão, nome) |
+| `cli` | Comandos Cobra (version, help, init, doctor, plugin, docs, tui) |
 
 ## 13. TUI — Interface de Terminal com Bubble Tea
 
@@ -258,7 +262,167 @@ executam funcionalidades fictícias.
 - Um comando por arquivo dentro de `internal/cli`
 - Nenhuma funcionalidade fictícia: só o que está implementado e testado
 
-## 15. Próximos passos sugeridos
+## 15. Identidade Visual com Lipgloss
+
+A identidade visual do ForgeCode (versão 0.3) é centralizada no pacote
+`internal/tui/styles`, que utiliza [Lipgloss](https://github.com/charmbracelet/lipgloss)
+para cores, bordas, tipografia e layout. Toda a identidade visual é definida
+em um único arquivo (`styles/styles.go`), evitando códigos ANSI espalhados
+pelo projeto.
+
+### Paleta de cores temática
+
+A paleta transmite uma ferramenta de desenvolvimento com temática de forja,
+mineração e construção:
+
+| Cor | Valor | Uso |
+|-----|-------|-----|
+| Primary | #D97706 (laranja) | Títulos, elementos principais, seleções |
+| Accent | #F59E0B (âmbar) | Destaques, faíscas, itens planejados |
+| Surface | #334155 | Painéis, cards, superfícies de trabalho |
+| Secondary | #64748B | Texto secundário, bordas sutis |
+| Success | #22C55E (verde) | Sucesso, confirmações, ferramentas disponíveis |
+| Error | #EF4444 (vermelho) | Erros, alertas críticos |
+
+### Estilos reutilizáveis e semânticos
+
+Cada estilo é configurado uma única vez como uma variável `lipgloss.Style`:
+
+| Estilo | Propósito |
+|--------|-----------|
+| `TitleStyle` | Nome da aplicação (FORGECODE) |
+| `SubtitleStyle` | Versão e informações do sistema |
+| `CategoryStyle` | Títulos de categorias no dashboard |
+| `ItemStyle` | Itens de lista padrão |
+| `SelectedItemStyle` | Item atualmente selecionado |
+| `UnavailableStyle` | Itens não implementados |
+| `SuccessStyle` / `ErrorStyle` | Mensagens de sucesso/erro |
+| `MutedStyle` | Texto secundário e informações sutis |
+| `SearchStyle` | Campo de pesquisa |
+| `BorderStyle` / `PanelStyle` | Bordas e painéis de informação |
+
+Funções auxiliares como `RenderHeader`, `RenderFooter`, `RenderMascot` e
+`RenderLogo` encapsulam a montagem visual de componentes reutilizáveis em
+todas as telas.
+
+### Mascote e logotipo
+
+O mascote ASCII do ForgeCode (temática de forja/mineração) é renderizado pela
+função `RenderMascot`, ocupando pouco espaço vertical. A função `RenderLogo`
+combina mascote, nome, versão, descrição e mensagem de boas-vindas em uma
+apresentação visual coesa, usada no Help e no About.
+
+O Help exibe logo + versão, mas não abre o navegador automaticamente.
+
+## 16. Bubble Tea — Model, Update, View
+
+Bubble Tea segue o padrão The Elm Architecture:
+
+- **Model**: struct que armazena todo o estado da interface (etapa atual,
+  seleção, texto digitado, opções binárias, spinner, resultado da criação).
+- **Update**: função pura que recebe mensagens (`tea.Msg`) e retorna um novo
+  modelo mais comandos opcionais (`tea.Cmd`). Não modifica o modelo original.
+- **View**: renderiza o modelo como string para exibição no terminal.
+
+Exemplo do fluxo no assistente de Init:
+
+```go
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+    switch msg := msg.(type) {
+    case tea.KeyMsg:
+        return m.handleKeyMsg(msg)
+    case spinner.TickMsg:
+        // Atualiza o spinner durante operações demoradas.
+        m.Spinner, cmd = m.Spinner.Update(msg)
+        return m, cmd
+    case creationResultMsg:
+        // Resultado da criação do projeto (assíncrono).
+        return m.handleCreationResult(msg)
+    }
+    return m, nil
+}
+```
+
+## 17. Fluxo de Estados do Init
+
+O comando `forgecode init` é um assistente interativo com as seguintes etapas:
+
+1. **Nome do projeto** — campo de texto com validação (não vazio, max 100
+   caracteres, apenas letras/dígitos/hífen/underline).
+2. **Escolha da linguagem** — seleção entre Python, Go, Node.js e Projeto Vazio
+   (navegação com ↑/↓).
+3. **Inicializar Git?** — sim/não (navegação com ←/→).
+4. **Criar README?** — sim/não.
+5. **Incluir CI?** — sim/não (adiciona workflow do GitHub Actions).
+6. **Resumo e confirmação** — exibe as escolhas e solicita confirmação.
+7. **Criação do projeto** — executa com spinner durante a operação.
+8. **Concluído / Erro** — mensagem de sucesso ou erro.
+
+### Regras de negócio (pacote `internal/init`)
+
+Toda a lógica de negócio está em `internal/init/init.go`, independente da
+interface visual:
+
+- Validação do nome do projeto.
+- Templates de projeto extensíveis (novos templates podem ser adicionados).
+- Criação da estrutura de arquivos com substituição de `{{NOME_PROJETO}}`.
+- **Proteção contra sobrescrita**: não sobrescreve arquivos existentes.
+- Não executa comandos destrutivos nem instala dependências automaticamente.
+- A criação é executada em uma goroutine via `tea.Cmd`, não bloqueando a UI.
+
+### Teclas de navegação
+
+- `↑/↓` ou `j/k`: navegar entre opções.
+- `←/→` ou `h/l`: escolher sim/não.
+- `Enter`: confirmar e avançar.
+- `Esc`: cancelar a operação a qualquer momento.
+
+### Animações
+
+- **Spinner**: durante a criação do projeto (operação demorada).
+- **Transição suave**: entre etapas do assistente.
+- **Feedback visual**: seleção de linguagem destacada, sim/não com destaque.
+- **Mensagem animada de conclusão**: verde com símbolo de sucesso.
+
+Não há animações contínuas que consumam CPU desnecessariamente; o spinner
+usa `spinner.TickMsg` apenas durante operações ativas.
+
+## 18. Documentação no Navegador (forgecode docs)
+
+O comando `forgecode docs` abre a Wiki oficial do ForgeCode no navegador
+padrão do sistema:
+
+- **Linux**: `xdg-open <URL>`
+- **macOS**: `open <URL>`
+- **Windows**: `cmd /c start <URL>`
+
+### Requisitos atendidos
+
+- A URL da documentação é centralizada em `internal/config/config.go`
+  (`DocURL`).
+- Enquanto a Wiki não existir, o Help mostra o endereço informativamente.
+- Caso a abertura do navegador falhe, a URL é impressa no terminal.
+- A abertura é não-bloqueante (`cmd.Start()`), não travando o terminal.
+- O Help exibe o endereço da Wiki, mas **não** abre o navegador automaticamente.
+
+## 19. Help — Central de Descoberta
+
+O Help (`forgecode --help`, `forgecode help`) é a principal central de
+descoberta do ForgeCode e apresenta:
+
+- Logo e versão (via `RenderLogo`).
+- Descrição do ForgeCode.
+- Comandos organizados em categorias:
+  - **GETTING STARTED**: init, doctor
+  - **DESENVOLVIMENTO**: automation, plugin
+  - **INFORMAÇÃO**: version, help, docs, tui
+- Exemplos de utilização.
+- Atalhos importantes do TUI.
+- Endereço da documentação (Wiki).
+
+Não são mostrados comandos que ainda não existem.
+
+## 20. Próximos passos sugeridos
 
 Para continuar aprendendo Go com este projeto:
 
